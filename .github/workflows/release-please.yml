@@ -40,6 +40,8 @@ jobs:
       # Trusted publishing: nuget.org exchanges the workflow's OIDC token for a short-lived API key.
       id-token: write
     steps:
+      # For the notices that go into each archive of the hosts.
+      - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
       - uses: actions/download-artifact@v5
         with:
@@ -61,7 +63,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd artifacts/native
-          for rid in *; do tar -czf "../darp-quickjs-$rid.tar.gz" -C "$rid" .; done
+          for rid in *; do
+            cp ../../THIRD-PARTY-NOTICES.txt "$rid/"
+            # Artifacts lose the execute bit on their way between jobs.
+            if [[ $rid != win-* ]]; then chmod +x "$rid/darp-quickjs"; fi
+            tar -czf "../darp-quickjs-$rid.tar.gz" -C "$rid" .
+          done
           cd ../..
           gh release upload "${{ needs.release-please.outputs.tag_name }}" artifacts/packages/*.nupkg artifacts/darp-quickjs-*.tar.gz \
             --repo "${{ github.repository }}" --clobber

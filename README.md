@@ -31,7 +31,9 @@ The package's build targets put the host into the app's output and publish folde
 | With a runtime identifier, including single-file and NativeAOT apps | `helpers/quickjs/darp-quickjs` (`.exe` on Windows) |
 | Without one | `helpers/quickjs/<rid>/darp-quickjs`, for each of the six runtimes |
 
-The notices of what the host contains are in `helpers/quickjs/THIRD-PARTY-NOTICES.txt`. A single-file app keeps the
+Look for the host of the machine's runtime in `helpers/quickjs/<rid>/` first: an app published into a folder that
+held another publish may still have that one's host directly in `helpers/quickjs/`. The notices of what the host
+contains are in `helpers/quickjs/THIRD-PARTY-NOTICES.txt`. A single-file app keeps the
 host beside it, since the operating system starts the host from its own file.
 
 On Linux and macOS the build sets the host's execute bit. Windows has none: an app published on Windows for Linux or
