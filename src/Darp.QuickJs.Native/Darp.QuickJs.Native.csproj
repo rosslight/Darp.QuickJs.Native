@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A package without an assembly: the host for each runtime identifier in runtimes/<rid>/native/, and the targets that
+    put the app's host in helpers/quickjs/. scripts/build-native.sh builds the hosts into artifacts/native/ first.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+
+    <PackageId>Darp.QuickJs.Native</PackageId>
+    <Description>A QuickJS-ng executable that runs a plain-JavaScript bundle as a stdio server, such as a language server, for Windows, Linux and macOS on x64 and Arm64.</Description>
+    <PackageTags>quickjs;javascript;native;language-server</PackageTags>
+    <Authors>rosslight GmbH</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/rosslight/Darp.QuickJs.Native</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/rosslight/Darp.QuickJs.Native</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- One item each: NuGet takes a package path without an extension for a folder. -->
+    <_Host Include="../../artifacts/native/linux-x64/darp-quickjs" PackagePath="runtimes/linux-x64/native/" />
+    <_Host Include="../../artifacts/native/linux-arm64/darp-quickjs" PackagePath="runtimes/linux-arm64/native/" />
+    <_Host Include="../../artifacts/native/osx-x64/darp-quickjs" PackagePath="runtimes/osx-x64/native/" />
+    <_Host Include="../../artifacts/native/osx-arm64/darp-quickjs" PackagePath="runtimes/osx-arm64/native/" />
+    <_Host Include="../../artifacts/native/win-x64/darp-quickjs.exe" PackagePath="runtimes/win-x64/native/" />
+    <_Host Include="../../artifacts/native/win-arm64/darp-quickjs.exe" PackagePath="runtimes/win-arm64/native/" />
+    <None Include="@(_Host)" Pack="true" />
+    <None Include="buildTransitive/Darp.QuickJs.Native.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Target Name="CheckHosts" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('%(_Host.FullPath)')"
+           Text="The host %(_Host.Identity) is missing: run scripts/build-native.sh first." />
+  </Target>
+</Project>

@@ -1,0 +1,81 @@
+<Project>
+  <!--
+    Puts the host into the app's output and publish folder in helpers/quickjs/, rather than next to the app as NuGet
+    places native libraries: an app with a runtime identifier gets its host as helpers/quickjs/darp-quickjs(.exe), an app
+    without one gets all six as helpers/quickjs/<rid>/darp-quickjs(.exe). The notices go into helpers/quickjs/ too.
+
+    A single-file app keeps the host beside its bundle, since the operating system starts it from its own file. On Linux
+    and macOS the build sets the execute bit; Windows has none, so an app published there for Linux or macOS gets the
+    host without it, as its own executable.
+  -->
+  <PropertyGroup>
+    <_DarpQuickJsDirectory>helpers/quickjs/</_DarpQuickJsDirectory>
+  </PropertyGroup>
+
+  <!-- Takes the hosts out of the native assets before the build copies them or lists them in the .deps.json. -->
+  <Target Name="_DarpQuickJsTakeHosts" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_DarpQuickJsHost
+        Include="@(NativeCopyLocalItems)"
+        Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'Darp.QuickJs.Native'"
+        HostPath="$(_DarpQuickJsDirectory)%(Filename)%(Extension)"
+      />
+      <_DarpQuickJsHost
+        Include="@(RuntimeTargetsCopyLocalItems)"
+        Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'Darp.QuickJs.Native'"
+        HostPath="$(_DarpQuickJsDirectory)%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)/%(Filename)%(Extension)"
+      />
+      <NativeCopyLocalItems Remove="@(_DarpQuickJsHost)" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_DarpQuickJsHost)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- As ordinary items to copy, wherever the build would have copied the native assets. -->
+  <Target
+    Name="_DarpQuickJsAddHosts"
+    BeforeTargets="AssignTargetPaths"
+    DependsOnTargets="ResolvePackageAssets"
+    Condition="'$(CopyLocalLockFileAssemblies)' == 'true'"
+  >
+    <ItemGroup>
+      <_DarpQuickJsCopiedHost Include="@(_DarpQuickJsHost)" Condition="'%(_DarpQuickJsHost.CopyLocal)' == 'true'" />
+      <None
+        Include="@(_DarpQuickJsCopiedHost)"
+        Link="%(_DarpQuickJsCopiedHost.HostPath)"
+        CopyToOutputDirectory="PreserveNewest"
+        CopyToPublishDirectory="PreserveNewest"
+        ExcludeFromSingleFile="true"
+        Visible="false"
+      />
+      <None
+        Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.txt"
+        Condition="'@(_DarpQuickJsCopiedHost)' != ''"
+        Link="$(_DarpQuickJsDirectory)THIRD-PARTY-NOTICES.txt"
+        CopyToOutputDirectory="PreserveNewest"
+        CopyToPublishDirectory="PreserveNewest"
+        ExcludeFromSingleFile="true"
+        Visible="false"
+      />
+      <_DarpQuickJsUnixHost
+        Include="@(_DarpQuickJsCopiedHost)"
+        Condition="'%(_DarpQuickJsCopiedHost.Extension)' != '.exe'"
+      />
+    </ItemGroup>
+  </Target>
+
+  <Target
+    Name="_DarpQuickJsSetExecuteBitInOutput"
+    AfterTargets="CopyFilesToOutputDirectory"
+    Condition="'$(OS)' != 'Windows_NT' and '@(_DarpQuickJsUnixHost)' != ''"
+  >
+    <Exec Command="chmod +x @(_DarpQuickJsUnixHost->'&quot;$(OutDir)%(HostPath)&quot;', ' ')" />
+  </Target>
+
+  <Target
+    Name="_DarpQuickJsSetExecuteBitInPublish"
+    AfterTargets="CopyFilesToPublishDirectory"
+    Condition="'$(OS)' != 'Windows_NT' and '@(_DarpQuickJsUnixHost)' != ''"
+  >
+    <Exec Command="chmod +x @(_DarpQuickJsUnixHost->'&quot;$(PublishDir)%(HostPath)&quot;', ' ')" />
+  </Target>
+</Project>
