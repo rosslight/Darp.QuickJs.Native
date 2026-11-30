@@ -51,8 +51,9 @@ flags=(-std=gnu11 -O2 -DNDEBUG -D_GNU_SOURCE -fno-sanitize=all -s -Inative/quick
 for rid in "${rids[@]}"; do
     output=artifacts/native/$rid/darp-quickjs
     case $rid in
-        linux-x64) target=(-target x86_64-linux-gnu.2.28 -lm) ;;
-        linux-arm64) target=(-target aarch64-linux-gnu.2.28 -lm) ;;
+        # Linked statically against musl, as QuickJS-ng's own builds are: it runs on any Linux, whatever its libc.
+        linux-x64) target=(-target x86_64-linux-musl -static) ;;
+        linux-arm64) target=(-target aarch64-linux-musl -static) ;;
         osx-x64) target=(-target x86_64-macos.11.0) ;;
         osx-arm64) target=(-target aarch64-macos.11.0) ;;
         # An 8 MiB stack for the main thread, as on Linux and macOS: the host lets JavaScript use 4 MiB of it.

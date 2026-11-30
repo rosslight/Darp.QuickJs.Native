@@ -52,9 +52,9 @@ jobs:
       - name: Compare
         run: diff <(cd released && find . -type f -exec sha256sum {} + | sort -k2) <(cd artifacts/native && find . -type f -exec sha256sum {} + | sort -k2)
 
-  # The oldest glibc the Linux hosts support.
-  glibc:
-    name: Run on glibc 2.28 (${{ matrix.arch }})
+  # The Linux hosts are static: they need no libc of the system, such as Alpine's, which has musl and no glibc.
+  static-linux:
+    name: Run on Alpine (${{ matrix.arch }})
     needs: build
     strategy:
       fail-fast: false
@@ -68,10 +68,18 @@ jobs:
         with:
           name: native
           path: native
-      - name: Run a bundle on Debian 10
+      - name: Check that the host has no interpreter and no dynamic section
+        run: |
+          host=native/linux-${{ matrix.arch }}/darp-quickjs
+          file "$host"
+          if readelf -l "$host" | grep -q INTERP || readelf -d "$host" | grep -q NEEDED; then
+            echo "The host is linked dynamically." >&2
+            exit 1
+          fi
+      - name: Run a bundle on Alpine
         run: |
           chmod +x native/linux-${{ matrix.arch }}/darp-quickjs
-          docker run --rm -v "$PWD/native/linux-${{ matrix.arch }}:/host:ro" debian:10 \
+          docker run --rm -v "$PWD/native/linux-${{ matrix.arch }}:/host:ro" alpine:3 \
             sh -c 'echo "host.exit(Number(typeof host.send !== \"function\"))" > /tmp/bundle.js && /host/darp-quickjs /tmp/bundle.js'
 
   test:

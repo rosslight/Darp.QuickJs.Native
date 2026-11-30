@@ -1,6 +1,8 @@
 # Darp.QuickJs.Native
 
 [![NuGet](https://img.shields.io/nuget/v/Darp.QuickJs.Native.svg)](https://www.nuget.org/packages/Darp.QuickJs.Native)
+[![Build](https://github.com/rosslight/Darp.QuickJs.Native/actions/workflows/build-package.yml/badge.svg)](https://github.com/rosslight/Darp.QuickJs.Native/actions/workflows/build-package.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/rosslight/Darp.QuickJs.Native/blob/main/LICENSE.md)
 
 `darp-quickjs`, a [QuickJS-ng](https://github.com/quickjs-ng/quickjs) executable that runs one plain-JavaScript
 bundle as a server speaking framed messages over stdio, such as a language server. Apps ship it with their bundles,
@@ -15,7 +17,7 @@ darp-quickjs server.js
 | OS | x64 | Arm64 | Needs |
 | --- | --- | --- | --- |
 | Windows | `win-x64` | `win-arm64` | Windows 10 or later |
-| Linux | `linux-x64` | `linux-arm64` | glibc 2.28 or later, such as Debian 10, Ubuntu 20.04 or RHEL 8; not musl |
+| Linux | `linux-x64` | `linux-arm64` | Nothing: statically linked with musl, it runs on glibc and musl distributions alike |
 | macOS | `osx-x64` | `osx-arm64` | macOS 11 or later |
 
 CI tests the packed package on native runners for all six runtimes.
@@ -80,5 +82,6 @@ matches the `native/quickjs` submodule; a scheduled workflow opens a pull reques
 
 ## License
 
-Apache 2.0. The executables contain QuickJS-ng and other code under their own licenses: see
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+[Apache 2.0](https://github.com/rosslight/Darp.QuickJs.Native/blob/main/LICENSE.md). The executables contain
+QuickJS-ng and other code under their own licenses: see
+[THIRD-PARTY-NOTICES.txt](https://github.com/rosslight/Darp.QuickJs.Native/blob/main/THIRD-PARTY-NOTICES.txt).
