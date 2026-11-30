@@ -560,7 +560,9 @@ static int receive(int32_t timeout)
     bool appended = received.length > 0 && append(&input, received.data, received.length);
     received.length = 0;
     bool end = received_end;
-    ResetEvent(received_event);
+    // Once the reader has ended, no one sets the event again: it stays set, and the next call reports the end.
+    if (!end)
+        ResetEvent(received_event);
     LeaveCriticalSection(&received_lock);
     return appended ? 1 : end ? -1 : 0;
 #else
@@ -659,9 +661,10 @@ static void dispatch(JSContext *ctx, JSValueConst host, const char *body, size_t
 }
 
 // Takes turns between messages and due timers, each followed by the promise jobs it queued, until host.exit() or
-// the end of stdin. Returns the exit status.
+// the end of stdin. After the end, the messages that arrived whole before it still run. Returns the exit status.
 static int run_loop(JSRuntime *runtime, JSContext *ctx, JSValueConst host)
 {
+    bool ended = false;
     run_jobs(runtime, ctx);
     while (exit_status < 0 && !out_of_memory) {
         size_t body, length;
@@ -676,14 +679,16 @@ static int run_loop(JSRuntime *runtime, JSContext *ctx, JSValueConst host)
             run_jobs(runtime, ctx);
             if (exit_status >= 0 || out_of_memory)
                 break;
+        } else if (ended) {
+            // The client is gone without asking the server to exit.
+            return 1;
         }
         int32_t wait = run_timer(ctx);
         if (wait == 0)
             run_jobs(runtime, ctx);
         // After a message or a timer, more may be ready: only look for input then.
-        if (receive(message > 0 ? 0 : wait) < 0)
-            // The client is gone without asking the server to exit.
-            return exit_status < 0 ? 1 : exit_status;
+        if (!ended && receive(message > 0 ? 0 : wait) < 0)
+            ended = true;
     }
     return out_of_memory ? 1 : exit_status;
 }

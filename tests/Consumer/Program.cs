@@ -158,6 +158,14 @@ async Task CheckHostAsync()
         closed.CloseInput();
         Check(await closed.ExitAsync() == 1, "A server whose client is gone did not end with 1.");
     }
+    // Messages that arrived whole before stdin closed still run, also one that ends the process.
+    await using (var last = Start(Bundle("last.js", Echo)))
+    {
+        await last.WriteAsync([.. Frame(Request(1, "echo", "1")), .. Frame(Request(2, "exit", "0"))]);
+        last.CloseInput();
+        Check(Result(await last.ReceiveAsync()).GetInt32() == 1, "The first message before the end was lost.");
+        Check(await last.ExitAsync() == 0, "The message before the end that exits with 0 did not run.");
+    }
     await using (var invalid = Start(Bundle("invalid.js", "host.onmessage = () => {};")))
     {
         await invalid.WriteAsync(Encoding.ASCII.GetBytes("Content-Type: text/plain\r\n\r\n{}"));
