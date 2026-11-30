@@ -1,5 +1,6 @@
 // darp-quickjs runs one plain-JS bundle as a server that speaks framed messages over stdio, such as a language server.
-// The bundle sees the host interface that README.md describes: the global `host` object and the standard timers.
+// The bundle sees the host interface that README.md describes: the global `host` object, the standard timers and
+// console.
 //
 // Usage: darp-quickjs <bundle.js>
 
@@ -249,6 +250,45 @@ static JSValue host_log(JSContext *ctx, JSValueConst this_value, int argc, JSVal
         return JS_EXCEPTION;
     log_text(text, length);
     JS_FreeCString(ctx, text);
+    return JS_UNDEFINED;
+}
+
+// Writes a value as console.log does: strings as they are, other objects as JSON, anything else as its text.
+static void write_value(JSContext *ctx, JSValueConst value)
+{
+    JSValue text = JS_IsObject(value) && !JS_IsError(value) && !JS_IsFunction(ctx, value)
+        ? JS_JSONStringify(ctx, value, JS_UNDEFINED, JS_UNDEFINED)
+        : JS_ToString(ctx, value);
+    size_t length;
+    const char *chars = JS_IsException(text) ? NULL : JS_ToCStringLen(ctx, &length, text);
+    if (chars) {
+        fwrite(chars, 1, length, stderr);
+        JS_FreeCString(ctx, chars);
+    } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, text);
+}
+
+// console.log, info, warn, error and debug: their values on a line of stderr, errors with their stack.
+static JSValue console_log(JSContext *ctx, JSValueConst this_value, int argc, JSValueConst *argv)
+{
+    (void)this_value;
+    for (int i = 0; i < argc; i++) {
+        if (i > 0)
+            fputc(' ', stderr);
+        write_value(ctx, argv[i]);
+        if (JS_IsError(argv[i])) {
+            JSValue stack = JS_GetPropertyStr(ctx, argv[i], "stack");
+            if (JS_IsString(stack)) {
+                fputc('\n', stderr);
+                write_value(ctx, stack);
+            }
+            JS_FreeValue(ctx, stack);
+        }
+    }
+    fputc('\n', stderr);
+    fflush(stderr);
     return JS_UNDEFINED;
 }
 
@@ -629,6 +669,11 @@ static int run_bundle(const char *path, const char *source, size_t length)
     define_function(ctx, host, "readFile", host_read_file, 1);
     define_function(ctx, host, "exit", host_exit, 1);
     JS_SetPropertyStr(ctx, global, "host", JS_DupValue(ctx, host));
+    JSValue console = JS_NewObject(ctx);
+    const char *levels[] = { "log", "info", "warn", "error", "debug" };
+    for (size_t i = 0; i < sizeof(levels) / sizeof(levels[0]); i++)
+        define_function(ctx, console, levels[i], console_log, 1);
+    JS_SetPropertyStr(ctx, global, "console", console);
     define_function(ctx, global, "setTimeout", set_timeout, 2);
     define_function(ctx, global, "clearTimeout", clear_timeout, 1);
     JS_FreeValue(ctx, global);

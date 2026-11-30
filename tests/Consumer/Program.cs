@@ -106,6 +106,7 @@ async Task CheckHostAsync()
         Check(await echo.ExitAsync() == 3, "host.exit(3) did not end the process with 3.");
         string log = echo.StandardError;
         Check(log.Contains("started"), "host.log wrote nothing to stderr.");
+        Check(log.Contains("""warned {"level":2} Error: logged on purpose"""), $"console.warn wrote: {log}");
         Check(log.Contains("Uncaught exception in host.onmessage: Error: thrown on purpose"), $"stderr: {log}");
         Check(log.Contains("Unhandled promise rejection: Error: nobody handles this"), $"stderr: {log}");
     }
@@ -205,6 +206,7 @@ partial class Program
           host.send(JSON.stringify({ jsonrpc: "2.0", id, result: params }));
         };
         host.log("started");
+        console.warn("warned", { level: 2 }, new Error("logged on purpose"));
         """;
 
     private const string Timers = """

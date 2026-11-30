@@ -49,6 +49,7 @@ built-ins of QuickJS-ng, which include `queueMicrotask` and `performance.now()`,
 | `host.readFile(path)` | Returns a UTF-8 file's text without its byte order mark; throws a `TypeError` when it cannot |
 | `host.exit(status)` | Ends the process with the status once the current callback returns |
 | `setTimeout(callback, delay, ...args)`, `clearTimeout(id)` | As in browsers |
+| `console.log`, `info`, `warn`, `error`, `debug` | Write their values to stderr, objects as JSON and errors with their stack |
 
 The host takes turns between messages and due timers, and runs the promise jobs after each. A callback that throws,
 and a promise rejected without a handler, are logged to stderr; the server goes on. The process ends with status 1
