@@ -1,0 +1,56 @@
+name: QuickJS-ng bump
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Find the latest QuickJS-ng release
+        id: quickjs
+        run: |
+          git -C native/quickjs fetch --tags origin
+          latest=$(git -C native/quickjs tag --sort=v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tail -n1)
+          if [[ -z $latest ]]; then echo "No QuickJS-ng release found." >&2; exit 1; fi
+          if [[ $(git -C native/quickjs rev-parse HEAD) == $(git -C native/quickjs rev-list -n 1 "$latest") ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git -C native/quickjs checkout "$latest"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version=${latest#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Update the versions
+        if: steps.quickjs.outputs.changed == 'true'
+        run: python3 scripts/update_quickjs_version.py "${{ steps.quickjs.outputs.version }}"
+
+      # The build workflow of the pull request builds and tests the new version on all six runtimes.
+      - name: Open or update the pull request
+        if: steps.quickjs.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+          branch: automation/quickjs-bump
+          delete-branch: true
+          commit-message: "deps(quickjs): bump to ${{ steps.quickjs.outputs.version }}"
+          title: "deps(quickjs): bump to ${{ steps.quickjs.outputs.version }}"
+          body: |
+            Updates `native/quickjs` to QuickJS-ng ${{ steps.quickjs.outputs.version }}, and the version metadata and the notices with it.
+          add-paths: |
+            native/quickjs
+            Directory.Build.props
+            .release-please-manifest.json
+            .release-please-config.json
+            THIRD-PARTY-NOTICES.txt

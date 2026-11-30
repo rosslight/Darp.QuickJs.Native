@@ -1,0 +1,103 @@
+name: Build and test package
+
+on:
+  pull_request:
+  push:
+    branches: [ "main" ]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the hosts and pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Cross-compile the hosts for all six runtimes
+        run: scripts/build-native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native
+          path: artifacts/native/
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Pack
+        env:
+          CI: true
+        run: dotnet pack src/Darp.QuickJs.Native -c Release -o artifacts/packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+
+  # The same sources and Zig give the same bytes on another machine, so anyone can check a release.
+  reproduce:
+    name: Reproduce the hosts on Linux arm64
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - run: scripts/build-native.sh
+      - uses: actions/download-artifact@v5
+        with:
+          name: native
+          path: released
+      - name: Compare
+        run: diff <(cd released && find . -type f -exec sha256sum {} + | sort -k2) <(cd artifacts/native && find . -type f -exec sha256sum {} + | sort -k2)
+
+  # The oldest glibc the Linux hosts support.
+  glibc:
+    name: Run on glibc 2.28 (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: native
+          path: native
+      - name: Run a bundle on Debian 10
+        run: |
+          chmod +x native/linux-${{ matrix.arch }}/darp-quickjs
+          docker run --rm -v "$PWD/native/linux-${{ matrix.arch }}:/host:ro" debian:10 \
+            sh -c 'echo "host.exit(Number(typeof host.send !== \"function\"))" > /tmp/bundle.js && /host/darp-quickjs /tmp/bundle.js'
+
+  test:
+    name: Test the package on ${{ matrix.rid }}
+    needs: build
+    strategy:
+      # Each runtime runs to its end, so that a failure on one shows every other runtime's failures too.
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
+          - { rid: osx-x64, os: macos-15-intel }
+          - { rid: osx-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v5
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Build, publish and run an app with the package
+        shell: bash
+        run: tests/prove.sh ${{ matrix.rid }}
