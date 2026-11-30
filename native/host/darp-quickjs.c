@@ -14,9 +14,13 @@
 #include "quickjs.h"
 
 #ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <poll.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #endif
@@ -292,25 +296,63 @@ static JSValue console_log(JSContext *ctx, JSValueConst this_value, int argc, JS
     return JS_UNDEFINED;
 }
 
-static FILE *open_file(const char *path)
+// Opens a regular file to read. Anything else, such as a FIFO without a writer or a console, fails at once instead of
+// blocking the server. Returns NULL with the reason in *error.
+static FILE *open_file(const char *path, const char **error)
 {
 #ifdef _WIN32
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
-    if (length <= 0) {
-        errno = EINVAL;
-        return NULL;
-    }
-    wchar_t *wide = malloc((size_t)length * sizeof(wchar_t));
+    wchar_t *wide = length > 0 ? malloc((size_t)length * sizeof(wchar_t)) : NULL;
     if (!wide) {
-        errno = ENOMEM;
+        *error = "Invalid file name";
         return NULL;
     }
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, length);
-    FILE *file = _wfopen(wide, L"rb");
+    HANDLE handle = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     free(wide);
+    if (handle == INVALID_HANDLE_VALUE) {
+        DWORD code = GetLastError();
+        *error = code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND ? "No such file or directory"
+            : code == ERROR_ACCESS_DENIED ? "Permission denied or not a regular file"
+            : "The file cannot be opened";
+        return NULL;
+    }
+    if (GetFileType(handle) != FILE_TYPE_DISK) {
+        CloseHandle(handle);
+        *error = "Not a regular file";
+        return NULL;
+    }
+    int fd = _open_osfhandle((intptr_t)handle, _O_RDONLY);
+    if (fd < 0) {
+        CloseHandle(handle);
+        *error = "The file cannot be opened";
+        return NULL;
+    }
+    FILE *file = _fdopen(fd, "rb");
+    if (!file) {
+        _close(fd);
+        *error = "The file cannot be opened";
+    }
     return file;
 #else
-    return fopen(path, "rb");
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        *error = strerror(errno);
+        return NULL;
+    }
+    struct stat status;
+    if (fstat(fd, &status) != 0 || !S_ISREG(status.st_mode)) {
+        close(fd);
+        *error = "Not a regular file";
+        return NULL;
+    }
+    FILE *file = fdopen(fd, "rb");
+    if (!file) {
+        *error = strerror(errno);
+        close(fd);
+    }
+    return file;
 #endif
 }
 
@@ -351,13 +393,16 @@ static JSValue host_read_file(JSContext *ctx, JSValueConst this_value, int argc,
         return JS_EXCEPTION;
     size_t length = 0;
     char *data = NULL;
-    FILE *file = open_file(path);
+    const char *reason = NULL;
+    FILE *file = open_file(path, &reason);
     if (file) {
         data = read_file(file, &length);
         fclose(file);
+        if (!data)
+            reason = strerror(errno);
     }
     if (!data) {
-        JSValue error = JS_ThrowTypeError(ctx, "Cannot read '%s': %s", path, strerror(errno));
+        JSValue error = JS_ThrowTypeError(ctx, "Cannot read '%s': %s", path, reason);
         JS_FreeCString(ctx, path);
         return error;
     }
@@ -708,13 +753,16 @@ int main(int argc, char **argv)
 #endif
     size_t length = 0;
     char *source = NULL;
-    FILE *bundle = open_file(path);
+    const char *reason = NULL;
+    FILE *bundle = open_file(path, &reason);
     if (bundle) {
         source = read_file(bundle, &length);
         fclose(bundle);
+        if (!source)
+            reason = strerror(errno);
     }
     if (!source) {
-        fprintf(stderr, "Cannot read the bundle '%s': %s\n", path, strerror(errno));
+        fprintf(stderr, "Cannot read the bundle '%s': %s\n", path, reason);
         return 1;
     }
 #ifdef _WIN32

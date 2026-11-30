@@ -132,6 +132,20 @@ async Task CheckHostAsync()
         await files.SendAsync(Request(2, "read", JsonString(Path.Combine(work, "missing.json"))));
         string? missing = Result(await files.ReceiveAsync()).GetString();
         Check(missing?.StartsWith("TypeError: Cannot read", StringComparison.Ordinal) == true, $"Missing: {missing}");
+
+        // Only regular files: a folder, and a FIFO that no one writes to, fail at once instead of blocking the server.
+        await files.SendAsync(Request(3, "read", JsonString(folderWithAccents)));
+        string? folder = Result(await files.ReceiveAsync()).GetString();
+        Check(folder?.StartsWith("TypeError: Cannot read", StringComparison.Ordinal) == true, $"Folder: {folder}");
+        if (!OperatingSystem.IsWindows())
+        {
+            string fifo = Path.Combine(work, "schema.fifo");
+            using (Process mkfifo = Process.Start("mkfifo", [fifo]))
+                await mkfifo.WaitForExitAsync();
+            await files.SendAsync(Request(4, "read", JsonString(fifo)));
+            string? pipe = Result(await files.ReceiveAsync()).GetString();
+            Check(pipe?.Contains("Not a regular file") == true, $"FIFO: {pipe}");
+        }
     }
 
     // The JavaScript stack ends in a RangeError, not a crash, also on Windows' main thread.
