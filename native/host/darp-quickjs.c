@@ -298,38 +298,34 @@ static JSValue console_log(JSContext *ctx, JSValueConst this_value, int argc, JS
 }
 
 #ifdef _WIN32
-// Whether a path names a file on the network: a UNC path, or a path on a drive that is mapped to a share. A link on a
-// local drive that leads to a share is not caught.
-static bool is_remote(const wchar_t *path)
+// Whether a path is on a local drive: not a UNC path, not a DOS device path such as \\.\ or \\?\, which can name a
+// share or a mapped drive too, and not on a drive that is mapped to a share. A link on a local drive that leads to a
+// share is not caught.
+static bool is_local(const wchar_t *path)
 {
+    bool slash = path[0] == L'\\' || path[0] == L'/';
+    if (slash && (path[1] == L'\\' || path[1] == L'/'))
+        return false;
     DWORD size = GetFullPathNameW(path, 0, NULL, NULL);
     wchar_t *full = size > 0 ? malloc((size_t)size * sizeof(wchar_t)) : NULL;
     if (!full || GetFullPathNameW(path, size, full, NULL) == 0) {
         free(full);
         return false;
     }
-    const wchar_t *rest = full;
-    bool remote = false;
-    if (wcsncmp(rest, L"\\\\?\\", 4) == 0) {
-        rest += 4;
-        remote = _wcsnicmp(rest, L"UNC\\", 4) == 0;
-    } else if (wcsncmp(rest, L"\\\\", 2) == 0) {
-        // \\server\share, but not a device such as \\.\pipe.
-        remote = wcsncmp(rest, L"\\\\.\\", 4) != 0;
-        rest = L"";
-    }
-    if (!remote && iswalpha(rest[0]) && rest[1] == L':') {
-        wchar_t root[] = {rest[0], L':', L'\\', 0};
-        remote = GetDriveTypeW(root) == DRIVE_REMOTE;
+    // A relative path in a folder on a share is on the share too.
+    bool local = iswalpha(full[0]) && full[1] == L':';
+    if (local) {
+        wchar_t root[] = {full[0], L':', L'\\', 0};
+        local = GetDriveTypeW(root) != DRIVE_REMOTE;
     }
     free(full);
-    return remote;
+    return local;
 }
 #endif
 
 // Opens a regular file to read. Anything else, such as a FIFO without a writer or a console, fails at once instead of
-// blocking the server. With local_only, a file on the network fails too, on Windows. Returns NULL with the reason in
-// *error.
+// blocking the server. With local_only, a file that is not on a local drive fails too, on Windows. Returns NULL with
+// the reason in *error.
 static FILE *open_file(const char *path, bool local_only, const char **error)
 {
 #ifdef _WIN32
@@ -340,9 +336,9 @@ static FILE *open_file(const char *path, bool local_only, const char **error)
         return NULL;
     }
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, length);
-    if (local_only && is_remote(wide)) {
+    if (local_only && !is_local(wide)) {
         free(wide);
-        *error = "On a network drive or share";
+        *error = "Not on a local drive";
         return NULL;
     }
     HANDLE handle = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,

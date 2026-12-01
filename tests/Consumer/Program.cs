@@ -151,13 +151,24 @@ async Task CheckHostAsync()
         }
         else
         {
-            // Nothing on the network: a share, by either spelling. A drive mapped to a share fails the same way.
+            // Only files on local drives: not a share, by either spelling, and no device path, which can name a share or
+            // a drive mapped to one. A drive mapped to a share fails the same way.
             int id = 4;
-            foreach (string share in new[] { @"\\localhost\share\schema.json", "//localhost/share/schema.json" })
+            string[] paths =
+            [
+                @"\\localhost\share\schema.json",
+                "//localhost/share/schema.json",
+                @"\\?\UNC\localhost\share\schema.json",
+                @"\\.\UNC\localhost\share\schema.json",
+                @"\\?\" + file,
+                @"\\.\" + file,
+                "//?/" + file.Replace('\\', '/'),
+            ];
+            foreach (string path in paths)
             {
-                await files.SendAsync(Request(id++, "read", JsonString(share)));
-                string? remote = Result(await files.ReceiveAsync()).GetString();
-                Check(remote?.Contains("On a network drive or share") == true, $"{share}: {remote}");
+                await files.SendAsync(Request(id++, "read", JsonString(path)));
+                string? refused = Result(await files.ReceiveAsync()).GetString();
+                Check(refused?.Contains("Not on a local drive") == true, $"{path}: {refused}");
             }
         }
     }
