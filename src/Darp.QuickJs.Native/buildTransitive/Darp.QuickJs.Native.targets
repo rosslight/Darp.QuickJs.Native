@@ -1,8 +1,9 @@
 <Project>
   <!--
-    Puts the host into the app's output and publish folder in helpers/quickjs/, rather than next to the app as NuGet
-    places native libraries: an app with a runtime identifier gets its host as helpers/quickjs/darp-quickjs(.exe), an app
-    without one gets all six as helpers/quickjs/<rid>/darp-quickjs(.exe). The notices go into helpers/quickjs/ too.
+    Puts the host into the app's output and publish folder as helpers/quickjs/<rid>/darp-quickjs(.exe), rather than next to
+    the app as NuGet places native libraries: an app with a runtime identifier gets the host of its runtime, an app
+    without one gets all six. Each runtime's host has that one place, also after a publish of the other kind into the
+    same folder. The notices go into helpers/quickjs/.
 
     A single-file app keeps the host beside its bundle, since the operating system starts it from its own file. On Linux
     and macOS the build sets the execute bit; Windows has none, so an app published there for Linux or macOS gets the
@@ -15,10 +16,11 @@
   <!-- Takes the hosts out of the native assets before the build copies them or lists them in the .deps.json. -->
   <Target Name="_DarpQuickJsTakeHosts" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
+      <!-- The runtime of the package's folder, runtimes/<rid>/native/, which an app's runtime such as linux-musl-x64 uses. -->
       <_DarpQuickJsHost
         Include="@(NativeCopyLocalItems)"
         Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'Darp.QuickJs.Native'"
-        HostPath="$(_DarpQuickJsDirectory)%(Filename)%(Extension)"
+        HostPath="$(_DarpQuickJsDirectory)$([System.String]::Copy('%(NativeCopyLocalItems.PathInPackage)').Split('/')[1])/%(Filename)%(Extension)"
       />
       <_DarpQuickJsHost
         Include="@(RuntimeTargetsCopyLocalItems)"

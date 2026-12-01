@@ -48,6 +48,11 @@ echo "=== Publish for $rid"
 dotnet publish -c Release -r "$rid" --self-contained false -o out/rid
 "out/rid/Consumer$extension" rid
 
+# The folder keeps the hosts of the other runtimes, as without a runtime identifier, and this runtime's has one place.
+echo "=== Publish for $rid into the folder of the publish without a runtime identifier"
+dotnet publish -c Release -r "$rid" --self-contained false -o out/portable
+"out/portable/Consumer$extension" portable
+
 echo "=== Publish for $rid as a single file"
 dotnet publish -c Release -r "$rid" --self-contained true -p:PublishSingleFile=true -o out/single
 [[ ! -e out/single/Consumer.dll ]] || { echo "The single-file app has its assembly beside it." >&2; exit 1; }

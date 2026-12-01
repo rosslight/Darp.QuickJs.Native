@@ -17,7 +17,7 @@ string rid =
     (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux")
     + (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "-arm64" : "-x64");
 string folder = Path.Combine(AppContext.BaseDirectory, "helpers", "quickjs");
-string host = portable ? Path.Combine(folder, rid, executable) : Path.Combine(folder, executable);
+string host = Path.Combine(folder, rid, executable);
 string[] allRids = ["linux-x64", "linux-arm64", "osx-x64", "osx-arm64", "win-x64", "win-arm64"];
 string work = Directory.CreateTempSubdirectory("quickjs-consumer-").FullName;
 
@@ -50,7 +50,10 @@ void CheckLayout()
     }
     else
     {
-        Check(!Directory.EnumerateDirectories(folder).Any(), "An app with a runtime identifier got hosts for others.");
+        Check(
+            Directory.EnumerateDirectories(folder).Select(Path.GetFileName).SequenceEqual([rid]),
+            "An app with a runtime identifier got hosts for others."
+        );
     }
     Check(File.Exists(Path.Combine(folder, "THIRD-PARTY-NOTICES.txt")), "The notices are not next to the host.");
     Check(!File.Exists(Path.Combine(AppContext.BaseDirectory, executable)), "A host is next to the app.");
