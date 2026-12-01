@@ -70,7 +70,11 @@
     AfterTargets="CopyFilesToOutputDirectory"
     Condition="'$(OS)' != 'Windows_NT' and '@(_DarpQuickJsUnixHost)' != ''"
   >
-    <Exec Command="chmod +x @(_DarpQuickJsUnixHost->'&quot;$(OutDir)%(HostPath)&quot;', ' ')" />
+    <!-- The path goes through a variable, which the shell does not expand further: it may contain a $ or a quote. -->
+    <Exec
+      Command="chmod +x &quot;$DARP_QUICKJS_HOST&quot;"
+      EnvironmentVariables="DARP_QUICKJS_HOST=$(OutDir)%(_DarpQuickJsUnixHost.HostPath)"
+    />
   </Target>
 
   <Target
@@ -78,6 +82,9 @@
     AfterTargets="CopyFilesToPublishDirectory"
     Condition="'$(OS)' != 'Windows_NT' and '@(_DarpQuickJsUnixHost)' != ''"
   >
-    <Exec Command="chmod +x @(_DarpQuickJsUnixHost->'&quot;$(PublishDir)%(HostPath)&quot;', ' ')" />
+    <Exec
+      Command="chmod +x &quot;$DARP_QUICKJS_HOST&quot;"
+      EnvironmentVariables="DARP_QUICKJS_HOST=$(PublishDir)%(_DarpQuickJsUnixHost.HostPath)"
+    />
   </Target>
 </Project>

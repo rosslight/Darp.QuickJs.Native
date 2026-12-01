@@ -36,17 +36,18 @@ rm -rf "$packages/darp.quickjs.native/${version%%+*}"
 cd "$work"
 export DarpQuickJsNativeVersion=$version
 
+# Two of the folders have a $ in their names, which no shell may expand when the build sets the execute bit.
 echo "=== Build without a runtime identifier"
-dotnet build -c Release -o out/build
-dotnet out/build/Consumer.dll portable
+dotnet build -c Release -o 'out/build$review'
+dotnet 'out/build$review/Consumer.dll' portable
 
 echo "=== Publish without a runtime identifier"
 dotnet publish -c Release -o out/portable
 dotnet out/portable/Consumer.dll portable
 
 echo "=== Publish for $rid"
-dotnet publish -c Release -r "$rid" --self-contained false -o out/rid
-"out/rid/Consumer$extension" rid
+dotnet publish -c Release -r "$rid" --self-contained false -o 'out/rid$review'
+"out/rid\$review/Consumer$extension" rid
 
 # The folder keeps the hosts of the other runtimes, as without a runtime identifier, and this runtime's has one place.
 echo "=== Publish for $rid into the folder of the publish without a runtime identifier"
