@@ -64,7 +64,7 @@ jobs:
         run: |
           cd artifacts/native
           for rid in *; do
-            cp ../../THIRD-PARTY-NOTICES.txt "$rid/"
+            cp ../../LICENSE.md ../../THIRD-PARTY-NOTICES.txt "$rid/"
             # Artifacts lose the execute bit on their way between jobs.
             if [[ $rid != win-* ]]; then chmod +x "$rid/darp-quickjs"; fi
             tar -czf "../darp-quickjs-$rid.tar.gz" -C "$rid" .

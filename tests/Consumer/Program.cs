@@ -56,6 +56,7 @@ void CheckLayout()
         );
     }
     Check(File.Exists(Path.Combine(folder, "THIRD-PARTY-NOTICES.txt")), "The notices are not next to the host.");
+    Check(File.Exists(Path.Combine(folder, "LICENSE.md")), "The host's license is not next to it.");
     Check(!File.Exists(Path.Combine(AppContext.BaseDirectory, executable)), "A host is next to the app.");
     string runtimes = Path.Combine(AppContext.BaseDirectory, "runtimes");
     Check(

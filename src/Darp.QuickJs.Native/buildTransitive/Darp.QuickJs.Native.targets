@@ -3,7 +3,7 @@
     Puts the host into the app's output and publish folder as helpers/quickjs/<rid>/darp-quickjs(.exe), rather than next to
     the app as NuGet places native libraries: an app with a runtime identifier gets the host of its runtime, an app
     without one gets all six. Each runtime's host has that one place, also after a publish of the other kind into the
-    same folder. The notices go into helpers/quickjs/.
+    same folder. The host's license and the notices of what it contains go into helpers/quickjs/.
 
     A single-file app keeps the host beside its bundle, since the operating system starts it from its own file. On Linux
     and macOS the build sets the execute bit; Windows has none, so an app published there for Linux or macOS gets the
@@ -49,10 +49,14 @@
         ExcludeFromSingleFile="true"
         Visible="false"
       />
-      <None
-        Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.txt"
+      <!-- The host's license, and the notices of what it contains. -->
+      <_DarpQuickJsLegal
+        Include="$(MSBuildThisFileDirectory)../LICENSE.md;$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.txt"
         Condition="'@(_DarpQuickJsCopiedHost)' != ''"
-        Link="$(_DarpQuickJsDirectory)THIRD-PARTY-NOTICES.txt"
+      />
+      <None
+        Include="@(_DarpQuickJsLegal)"
+        Link="$(_DarpQuickJsDirectory)%(_DarpQuickJsLegal.Filename)%(_DarpQuickJsLegal.Extension)"
         CopyToOutputDirectory="PreserveNewest"
         CopyToPublishDirectory="PreserveNewest"
         ExcludeFromSingleFile="true"

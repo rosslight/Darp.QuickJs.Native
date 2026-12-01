@@ -27,8 +27,9 @@ CI tests the packed package on native runners for all six runtimes.
 The package's build targets put the host into the app's output and publish folder as
 `helpers/quickjs/<rid>/darp-quickjs` (`.exe` on Windows), such as `helpers/quickjs/linux-x64/darp-quickjs`. An app with
 a runtime identifier, including single-file and NativeAOT apps, gets the host of its runtime, and an app without one
-gets all six. The notices of what the host contains are in `helpers/quickjs/THIRD-PARTY-NOTICES.txt`. A single-file
-app keeps the host beside it, since the operating system starts the host from its own file.
+gets all six. The host's license is in `helpers/quickjs/LICENSE.md`, and the notices of what it contains are in
+`helpers/quickjs/THIRD-PARTY-NOTICES.txt`. A single-file app keeps the host beside it, since the operating system starts
+the host from its own file.
 
 On Linux and macOS the build sets the host's execute bit. Windows has none: an app published on Windows for Linux or
 macOS gets the host without it, as it gets its own executable. Set it before starting the host, for example with
