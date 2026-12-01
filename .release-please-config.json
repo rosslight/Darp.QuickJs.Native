@@ -5,6 +5,8 @@
     { "type": "fix", "section": "Bug Fixes" },
     { "type": "deps", "section": "Dependencies" }
   ],
+  "draft": true,
+  "force-tag-creation": true,
   "packages": {
     ".": {
       "release-type": "simple",
