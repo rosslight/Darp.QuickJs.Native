@@ -40,18 +40,36 @@ def main() -> None:
         ).strip()
         config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
-    # The notices carry QuickJS-ng's version and license, between its heading and the next one.
+    # The notices carry QuickJS-ng's version and licenses, between its heading and the next one: its own, and those of
+    # the compiled files whose notices differ from it.
     notices = Path("THIRD-PARTY-NOTICES.txt")
     text = notices.read_text(encoding="utf-8")
     license_text = "\n".join(
         line.rstrip() for line in Path("native/quickjs/LICENSE").read_text(encoding="utf-8").splitlines()
     )
+    atomics = first_comment(Path("native/quickjs/quickjs-c-atomics.h"))
+    unicode = first_comment(Path("native/quickjs/libunicode-table.h"), "UNICODE LICENSE")
     heading = f"QuickJS-ng {quickjs} (https://github.com/quickjs-ng/quickjs)"
     pattern = re.compile(r"QuickJS-ng [0-9.]+ \(https://github\.com/quickjs-ng/quickjs\)\n-+\n\n.*?\n\n\n", re.S)
     if pattern.search(text) is None:
         raise SystemExit("THIRD-PARTY-NOTICES.txt has no QuickJS-ng section.")
-    replacement = f"{heading}\n{'-' * len(heading)}\n\n{license_text}\n\n\n"
+    replacement = (
+        f"{heading}\n{'-' * len(heading)}\n\n{license_text}\n\n"
+        f"quickjs-c-atomics.h:\n\n{atomics}\n\n"
+        f"The Unicode data in libunicode-table.h:\n\n{unicode}\n\n\n"
+    )
     notices.write_text(pattern.sub(lambda _: replacement, text, count=1), encoding="utf-8")
+
+
+def first_comment(path: Path, starting_with: str = "") -> str:
+    """The text of the first block comment in a C file that starts with the given text, without its stars."""
+    source = path.read_text(encoding="utf-8")
+    for match in re.finditer(r"/\*(.*?)\*/", source, re.S):
+        lines = [re.sub(r"^ ?\* ?", "", line).rstrip() for line in match.group(1).splitlines()]
+        comment = "\n".join(lines).strip("\n")
+        if comment.startswith(starting_with):
+            return comment
+    raise SystemExit(f"{path} has no comment that starts with '{starting_with}'.")
 
 
 if __name__ == "__main__":
