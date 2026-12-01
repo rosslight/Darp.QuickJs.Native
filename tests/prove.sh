@@ -7,6 +7,8 @@ set -euo pipefail
 rid=$1
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 feed=$repo/artifacts/packages
+# Git Bash on Windows: NuGet reads /d/a/... as C:\d\a\..., so it gets the Windows form of the feed.
+command -v cygpath > /dev/null && feed=$(cygpath -m "$feed")
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$repo/Directory.Build.props")
 extension=""
 [[ $rid == win-* ]] && extension=.exe
@@ -30,7 +32,8 @@ cat > "$work/nuget.config" <<EOF
 </configuration>
 EOF
 # NuGet keeps a version's content for good: a package packed again with the same version replaces it.
-packages=$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //')
+packages=$(dotnet nuget locals global-packages --list | tr -d '\r' | sed 's/^global-packages: //')
+command -v cygpath > /dev/null && packages=$(cygpath -u "$packages")
 rm -rf "$packages/darp.quickjs.native/${version%%+*}"
 
 cd "$work"
