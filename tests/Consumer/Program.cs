@@ -149,6 +149,17 @@ async Task CheckHostAsync()
             string? pipe = Result(await files.ReceiveAsync()).GetString();
             Check(pipe?.Contains("Not a regular file") == true, $"FIFO: {pipe}");
         }
+        else
+        {
+            // Nothing on the network: a share, by either spelling. A drive mapped to a share fails the same way.
+            int id = 4;
+            foreach (string share in new[] { @"\\localhost\share\schema.json", "//localhost/share/schema.json" })
+            {
+                await files.SendAsync(Request(id++, "read", JsonString(share)));
+                string? remote = Result(await files.ReceiveAsync()).GetString();
+                Check(remote?.Contains("On a network drive or share") == true, $"{share}: {remote}");
+            }
+        }
     }
 
     // The JavaScript stack ends in a RangeError, not a crash, also on Windows' main thread.

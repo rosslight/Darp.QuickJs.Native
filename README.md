@@ -44,7 +44,7 @@ built-ins of QuickJS-ng, which include `queueMicrotask` and `performance.now()`,
 | `host.onmessage` | Set by the bundle: called with each message from stdin, a string |
 | `host.send(message)` | Writes a message, a string, to stdout, framed with `Content-Length` as in the Language Server Protocol |
 | `host.log(text)` | Writes a line to stderr |
-| `host.readFile(path)` | Returns a UTF-8 file's text without its byte order mark; throws a `TypeError` when it cannot |
+| `host.readFile(path)` | Returns a UTF-8 file's text without its byte order mark; throws a `TypeError` when it cannot, also for anything but a regular file, and on Windows for a file on a network drive or share |
 | `host.exit(status)` | Ends the process with the status once the current callback returns |
 | `setTimeout(callback, delay, ...args)`, `clearTimeout(id)` | As in browsers |
 | `console.log`, `info`, `warn`, `error`, `debug` | Write their values to stderr, objects as JSON and errors with their stack |

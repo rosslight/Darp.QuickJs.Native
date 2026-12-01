@@ -16,6 +16,7 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#include <wctype.h>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -296,9 +297,40 @@ static JSValue console_log(JSContext *ctx, JSValueConst this_value, int argc, JS
     return JS_UNDEFINED;
 }
 
+#ifdef _WIN32
+// Whether a path names a file on the network: a UNC path, or a path on a drive that is mapped to a share. A link on a
+// local drive that leads to a share is not caught.
+static bool is_remote(const wchar_t *path)
+{
+    DWORD size = GetFullPathNameW(path, 0, NULL, NULL);
+    wchar_t *full = size > 0 ? malloc((size_t)size * sizeof(wchar_t)) : NULL;
+    if (!full || GetFullPathNameW(path, size, full, NULL) == 0) {
+        free(full);
+        return false;
+    }
+    const wchar_t *rest = full;
+    bool remote = false;
+    if (wcsncmp(rest, L"\\\\?\\", 4) == 0) {
+        rest += 4;
+        remote = _wcsnicmp(rest, L"UNC\\", 4) == 0;
+    } else if (wcsncmp(rest, L"\\\\", 2) == 0) {
+        // \\server\share, but not a device such as \\.\pipe.
+        remote = wcsncmp(rest, L"\\\\.\\", 4) != 0;
+        rest = L"";
+    }
+    if (!remote && iswalpha(rest[0]) && rest[1] == L':') {
+        wchar_t root[] = {rest[0], L':', L'\\', 0};
+        remote = GetDriveTypeW(root) == DRIVE_REMOTE;
+    }
+    free(full);
+    return remote;
+}
+#endif
+
 // Opens a regular file to read. Anything else, such as a FIFO without a writer or a console, fails at once instead of
-// blocking the server. Returns NULL with the reason in *error.
-static FILE *open_file(const char *path, const char **error)
+// blocking the server. With local_only, a file on the network fails too, on Windows. Returns NULL with the reason in
+// *error.
+static FILE *open_file(const char *path, bool local_only, const char **error)
 {
 #ifdef _WIN32
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
@@ -308,6 +340,11 @@ static FILE *open_file(const char *path, const char **error)
         return NULL;
     }
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, length);
+    if (local_only && is_remote(wide)) {
+        free(wide);
+        *error = "On a network drive or share";
+        return NULL;
+    }
     HANDLE handle = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     free(wide);
@@ -336,6 +373,7 @@ static FILE *open_file(const char *path, const char **error)
     }
     return file;
 #else
+    (void)local_only;
     int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         *error = strerror(errno);
@@ -394,7 +432,7 @@ static JSValue host_read_file(JSContext *ctx, JSValueConst this_value, int argc,
     size_t length = 0;
     char *data = NULL;
     const char *reason = NULL;
-    FILE *file = open_file(path, &reason);
+    FILE *file = open_file(path, true, &reason);
     if (file) {
         data = read_file(file, &length);
         fclose(file);
@@ -759,7 +797,7 @@ int main(int argc, char **argv)
     size_t length = 0;
     char *source = NULL;
     const char *reason = NULL;
-    FILE *bundle = open_file(path, &reason);
+    FILE *bundle = open_file(path, false, &reason);
     if (bundle) {
         source = read_file(bundle, &length);
         fclose(bundle);
